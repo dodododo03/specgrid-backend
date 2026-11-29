@@ -453,3 +453,36 @@ html.modal-open { overflow: hidden; }
   .map-modal-close { position: absolute; right: 8px; top: 6px; }
   .map-modal-head { position: relative; padding-right: 56px; }
 }
+
+/* ---------------------------------------------------------------- UI guideline additions
+   undo toast · confirm dialog · per-field errors · caps lock hint */
+.toast > span { flex: 1; }
+.toast-action {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; align-self: center;
+  background: transparent; color: #39ff88; border: 1px solid #3a5442; border-radius: 4px;
+  padding: 4px 8px; font: 600 11px/1.4 inherit; cursor: pointer;
+}
+.toast-action:hover, .toast-action:focus-visible { background: #24372b; border-color: #39ff88; outline: none; }
+
+.dialog-backdrop {
+  position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center;
+  padding: 20px; background: rgba(5, 10, 7, 0.72); animation: dlg-fade 0.15s ease-out;
+}
+.dialog { width: min(420px, 100%); padding: 24px; text-align: center; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5); }
+.dialog h2 { font-size: 17px; margin: 12px 0 8px; }
+.dialog p { font-size: 12px; line-height: 1.7; margin: 0; }
+.dialog-icon {
+  width: 42px; height: 42px; margin: 0 auto; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: #1c2a21; color: #39ff88; border: 1px solid #3a5442;
+}
+.dialog-icon.danger { background: #2a1c1c; color: #ff8a8a; border-color: #6b3b3b; }
+.dialog-actions { display: flex; gap: 8px; justify-content: center; margin-top: 20px; }
+.dialog-actions .btn { min-width: 110px; justify-content: center; }
+@keyframes dlg-fade { from { opacity: 0; } }
+
+.field-error { margin: 0; font-size: 11px; color: #ff9a9a; display: flex; align-items: center; gap: 4px; }
+.field input[aria-invalid="true"], .field textarea[aria-invalid="true"], .field select[aria-invalid="true"] {
+  border-color: #c94545; background: #221816;
+}
+.caps-hint { margin: 2px 0 0; font-size: 11px; color: #ffd27a; display: flex; align-items: center; gap: 4px; }
+.preview .btn.full + .btn.full { margin-top: 8px; }

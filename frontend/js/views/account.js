@@ -3,7 +3,7 @@ import * as rt from "../realtime.js";
 import { icon } from "../icons.js";
 import {
   avatar, PRODUCT_STATUS, TRADE_STATUS, busy, emptyState, errorState, esc, formatDate, loading, money, productCard,
-  productImage, toast,
+  confirmDialog, productImage, toast,
 } from "../ui.js";
 import { markOwnTradeAction, navigate } from "../app.js";
 import { bindHearts, section, workspaceHeader } from "./common.js";
@@ -81,6 +81,12 @@ export function renderTrades({ query }) {
       .join("")}</div>`;
   }
 
+  // Every action that can't be taken back asks first (수락 is the only one the other side can undo by canceling).
+  const CONFIRM = {
+    reject: { title: "이 구매 요청을 거절할까요?", message: "거절하면 되돌릴 수 없어요. 구매자에게 거절 알림이 가요.", confirmLabel: "거절", danger: true },
+    complete: { title: "거래를 완료 처리할까요?", message: "상품이 판매완료로 바뀌고 다른 대기 요청은 자동으로 거절돼요. 되돌릴 수 없어요.", confirmLabel: "거래 완료" },
+    cancel: { title: "이 거래를 취소할까요?", message: "취소하면 되돌릴 수 없어요. 상대방에게 취소 알림이 가요.", confirmLabel: "거래 취소", cancelLabel: "닫기", danger: true },
+  };
   const LABEL = { accept: "수락했어요. 상품이 예약중으로 바뀌었어요.", reject: "요청을 거절했어요.", complete: "거래를 완료했어요. 상품이 판매완료로 바뀌었어요.", cancel: "거래를 취소했어요." };
   el.addEventListener("click", async (e) => {
     const r = e.target.closest("[data-role]");
@@ -93,8 +99,8 @@ export function renderTrades({ query }) {
     const b = e.target.closest("[data-act]");
     if (b) {
       const { act, id } = b.dataset;
-      if (act === "complete" && !confirm("거래를 완료 처리할까요? 상품이 판매완료로 바뀌고 다른 대기 요청은 자동으로 거절돼요.")) return;
-      if (act === "cancel" && !confirm("이 거래를 취소할까요?")) return;
+      const ask = CONFIRM[act];
+      if (ask && !(await confirmDialog(ask))) return;
       markOwnTradeAction(Number(id), { accept: "accepted", reject: "rejected", complete: "completed", cancel: "canceled" }[act]);
       const ok = await busy(b, () => api.post(`/trades/${id}/${act}`, undefined, { auth: "required" }), "처리 중");
       if (ok) toast(LABEL[act], "success");
@@ -141,9 +147,12 @@ export function renderFavorites() {
     }
     if (e.target.closest("[data-retry]")) load();
   });
-  // Un-hearting here removes the card.
+  // Un-hearting here removes the card; "되돌리기" (re-hearting) brings the list back.
   bindHearts(el, (id, r) => {
-    if (!r.favorited) {
+    if (r.favorited) {
+      page = 1;
+      load();
+    } else {
       items = items.filter((p) => p.id !== id);
       el.querySelector(`[data-product="${id}"]`)?.remove();
       if (!items.length) load();
@@ -261,7 +270,7 @@ export function renderProfile() {
     if (!t) return;
     if (t.matches("[data-avatar-pick]")) return el.querySelector("[data-avatar-file]").click();
     if (t.matches("[data-avatar-remove]")) {
-      if (!confirm("프로필 사진을 삭제할까요?")) return;
+      if (!(await confirmDialog({ title: "프로필 사진을 삭제할까요?", message: "기본 아이콘으로 바뀌어요.", confirmLabel: "삭제", danger: true }))) return;
       const user = await busy(t, () => api.del("/users/me/profile-image", { auth: "required" }), "삭제 중");
       if (user) {
         api.setMe(user);
@@ -276,7 +285,7 @@ export function renderProfile() {
       return navigate("/");
     }
     if (t.matches("[data-logout-all]")) {
-      if (!confirm("이 기기를 포함해 로그인된 모든 기기에서 로그아웃할까요?")) return;
+      if (!(await confirmDialog({ title: "모든 기기에서 로그아웃할까요?", message: "이 기기를 포함해 로그인된 모든 기기에서 로그아웃돼요.", confirmLabel: "모두 로그아웃" }))) return;
       await api.logout(true);
       toast("모든 기기에서 로그아웃했어요.", "success");
       return navigate("/");
@@ -292,7 +301,7 @@ export function renderProfile() {
     const form = e.target;
     if (!form.password.value) return toast("현재 비밀번호를 입력해 주세요.", "error");
     if (!form.confirm.checked) return toast("안내를 확인하고 동의에 체크해 주세요.", "error");
-    if (!confirm("정말 탈퇴할까요? 되돌릴 수 없어요.")) return;
+    if (!(await confirmDialog({ title: "정말 탈퇴할까요?", message: "계정 정보가 즉시 삭제되고 되돌릴 수 없어요.", confirmLabel: "탈퇴하기", danger: true }))) return;
     const btn = form.querySelector('button[type="submit"]');
     const ok = await busy(btn, () => api.post("/users/me/withdraw", { password: form.password.value }, { auth: "required", retry: false }), "처리 중");
     form.password.value = "";
@@ -330,6 +339,11 @@ export function renderProfile() {
     }
     if (e.target.matches("[data-pstatus]")) {
       const s = e.target;
+      if (s.value === "hidden" && !(await confirmDialog({
+        title: "상품을 숨길까요?",
+        message: "숨기면 목록·검색·상세 페이지에서 보이지 않아요. 여기서 언제든 다시 판매중으로 바꿀 수 있어요.",
+        confirmLabel: "숨기기",
+      }))) return loadMine();
       const ok = await busy(s, () => api.patch(`/products/${s.dataset.pstatus}/status`, { status: s.value }, { auth: "required" }));
       if (ok) toast(`상태를 '${PRODUCT_STATUS[s.value]}'(으)로 바꿨어요.`, "success");
       loadMine(); // on 409 (reserved by a trade) this restores the real status

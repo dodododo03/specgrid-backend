@@ -4,7 +4,7 @@ import { icon } from "../icons.js";
 import {
   avatar,
   PRODUCT_STATUS, TRADE_STATUS, busy, categoryName, conditionName, errorState, esc, formatDate, loading, money,
-  placeholder, specTags, toast,
+  confirmDialog, placeholder, specTags, toast,
 } from "../ui.js";
 import { markOwnTradeAction, navigate } from "../app.js";
 import { bindHearts, goLogin } from "./common.js";
@@ -70,6 +70,7 @@ export function renderProduct({ id }) {
           </label>
           <p class="muted small">예약·판매완료는 보통 <a class="link" href="#/trades">거래 내역</a>에서 수락/완료하면 자동으로 바뀌어요.</p>
           <div class="row-actions">
+            <a class="btn btn-secondary" href="#/product/${product.id}/edit">${icon("sliders", 16)} 내용 수정</a>
             <label class="btn btn-secondary file-btn">${icon("image", 16)} 사진 추가<input type="file" data-upload accept="${PHOTO_ACCEPT}" multiple hidden></label>
             <a class="btn btn-secondary" href="#/trades">${icon("repeat", 16)} 들어온 요청 보기</a>
             <button class="btn btn-danger" data-delete>${icon("trash", 16)} 삭제</button>
@@ -213,7 +214,13 @@ export function renderProduct({ id }) {
       return;
     }
     if (t.matches("[data-delete]")) {
-      if (!confirm("이 상품을 삭제할까요? 삭제하면 목록과 검색에서 사라져요.")) return;
+      const sure = await confirmDialog({
+        title: "이 상품을 삭제할까요?",
+        message: "삭제하면 목록과 검색에서 사라지고 되돌릴 수 없어요. 대기 중인 구매 요청은 자동으로 거절돼요. 잠시 내리고 싶다면 판매 상태를 '숨김'으로 바꿔 보세요.",
+        confirmLabel: "삭제",
+        danger: true,
+      });
+      if (!sure) return;
       const ok = await busy(t, () => api.del(`/products/${product.id}`, { auth: "required" }), "삭제 중");
       if (ok) {
         toast("상품을 삭제했어요.", "success");
@@ -222,7 +229,7 @@ export function renderProduct({ id }) {
       return;
     }
     if (t.matches("[data-del-img]")) {
-      if (!confirm("이 사진을 삭제할까요?")) return;
+      if (!(await confirmDialog({ title: "이 사진을 삭제할까요?", message: "삭제한 사진은 되돌릴 수 없어요.", confirmLabel: "삭제", danger: true }))) return;
       const updated = await busy(t, () => api.del(`/products/${product.id}/images/${t.dataset.delImg}`, { auth: "required" }));
       if (updated) {
         product = updated;
@@ -249,6 +256,17 @@ export function renderProduct({ id }) {
     if (e.target.matches("[data-status]")) {
       const select = e.target;
       const previous = product.status;
+      if (select.value === "hidden") {
+        const sure = await confirmDialog({
+          title: "상품을 숨길까요?",
+          message: "숨기면 목록·검색·상세 페이지에서 보이지 않아요. 내 프로필의 '내 판매 상품'에서 언제든 다시 판매중으로 바꿀 수 있어요.",
+          confirmLabel: "숨기기",
+        });
+        if (!sure) {
+          select.value = previous;
+          return;
+        }
+      }
       const updated = await busy(select, () => api.patch(`/products/${product.id}/status`, { status: select.value }, { auth: "required" }));
       if (updated) {
         product = updated;

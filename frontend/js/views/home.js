@@ -1,7 +1,7 @@
 import * as api from "../api.js";
 import { icon } from "../icons.js";
 import {
-  CATEGORIES, CONDITIONS, debounce, emptyState, errorState, esc, loading, money, productCard, productImage,
+  CATEGORIES, CONDITIONS, debounce, emptyState, errorState, esc, loading, money, productCard, productImage, undoToast,
 } from "../ui.js";
 import { bindHearts } from "./common.js";
 
@@ -253,12 +253,20 @@ export function renderHome({ query }) {
   }
 
   function reset() {
+    const before = JSON.stringify(state);
     Object.assign(state, {
       category: "", manufacturer: "", cpu: "", min_cores: "", min_ram_gb: "", gpu: "", min_vram_gb: "",
       min_storage_gb: "", max_price: 0, condition: [], include_sold: false,
     });
     syncControls();
     changed();
+    if (before === JSON.stringify(state)) return; // nothing was set: nothing to undo
+    undoToast("필터를 초기화했어요.", () => {
+      if (!alive) return;
+      Object.assign(state, JSON.parse(before));
+      syncControls();
+      changed();
+    });
   }
 
   // ---------------------------------------------------------------- events

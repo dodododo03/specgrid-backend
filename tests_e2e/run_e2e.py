@@ -149,7 +149,12 @@ def run(headed: bool, shots: Path | None) -> None:
         S, B = ctx_s.new_page(), ctx_b.new_page()
         watches = [Watch("seller", S), Watch("buyer", B)]
         for p in (S, B):
-            p.on("dialog", lambda d: d.accept())  # confirm() dialogs: always "OK"
+            p.on("dialog", lambda d: d.accept())  # native dialogs (none expected any more): always "OK"
+
+        def answer(page, yes=True):
+            """Answer the app's own confirm dialog (ui.js confirmDialog)."""
+            page.click(".dialog [data-yes]" if yes else ".dialog [data-no]")
+            expect(page.locator(".dialog")).to_have_count(0)
 
         def signup(page, who):
             page.goto(f"{BASE}/#/signup")
@@ -233,6 +238,16 @@ def run(headed: bool, shots: Path | None) -> None:
         B.click('[data-pw-toggle="password"]')
         expect(B.locator('input[name="password"]')).to_have_attribute("type", "text")
 
+        step("Caps Lock on shows a warning under the password field")
+        B.locator('input[name="password"]').focus()
+        B.evaluate("""() => document.querySelector('input[name="password"]').dispatchEvent(
+            new KeyboardEvent('keyup', {key: 'a', modifierCapsLock: true, bubbles: true}))""")
+        expect(B.locator(".caps-hint")).to_be_visible()
+        expect(B.locator(".caps-hint")).to_contain_text("Caps Lock")
+        B.evaluate("""() => document.querySelector('input[name="password"]').dispatchEvent(
+            new KeyboardEvent('keyup', {key: 'a', modifierCapsLock: false, bubbles: true}))""")
+        expect(B.locator(".caps-hint")).to_be_hidden()
+
         step("wrong password shows the server message (revealed password is hidden again on submit)")
         B.fill('input[name="email"]', seller["email"])
         B.fill('input[name="password"]', "WrongPass1")
@@ -282,6 +297,27 @@ def run(headed: bool, shots: Path | None) -> None:
         expect(S.locator("[data-detail-map]")).to_contain_text("지도를 표시할 수 없어요")
         expect(S.locator("[data-place-search]")).to_have_count(0)  # not on this page
 
+        step("seller edits only the wrong fields (price, VRAM cleared) instead of re-listing")
+        S.click('a:has-text("내용 수정")')
+        expect(S.locator(".page-title")).to_have_text("상품 수정하기")
+        expect(S.locator('input[name="title"]')).to_have_value(title)  # existing values pre-filled
+        expect(S.locator('input[name="vram_gb"]')).to_have_value("16")
+        expect(S.locator('select[name="category"]')).to_be_disabled()
+        S.fill('input[name="price"]', "1190000")
+        S.fill('input[name="vram_gb"]', "")
+
+        step("leaving the edit form with unsaved changes asks first")
+        S.click('.nav-links a:has-text("전체 매물")')
+        expect(S.locator(".dialog")).to_contain_text("작성 중인 내용이 있어요")
+        answer(S, yes=False)  # 계속 작성
+        expect(S.locator(".page-title")).to_have_text("상품 수정하기")
+        expect(S.locator('input[name="price"]')).to_have_value("1190000")
+        S.click('button:has-text("수정 내용 저장")')
+        expect(S.locator(".detail-title")).to_have_text(title)
+        expect(S.locator(".price-box .price")).to_contain_text("1,190,000")
+        expect(S.locator(".spec-table")).not_to_contain_text("VRAM")
+        expect(S.locator(".meetup h2")).to_have_text("거래 장소")  # map pin kept
+
         step("sell form validation (description too short) stays on the page")
         S.goto(f"{BASE}/#/sell")
         S.fill('input[name="title"]', "테스트 상품")
@@ -289,6 +325,22 @@ def run(headed: bool, shots: Path | None) -> None:
         S.fill('textarea[name="description"]', "짧음")
         S.click('button:has-text("상품 등록하기")')
         expect(S.locator("[data-error]")).to_contain_text("10자 이상")
+        # the message is also right under the wrong field, and only that field is marked
+        expect(S.locator('textarea[name="description"]')).to_have_attribute("aria-invalid", "true")
+        expect(S.locator(".field-error")).to_have_count(1)
+        expect(S.locator(".field-error")).to_contain_text("10자 이상")
+        S.fill('textarea[name="description"]', "짧음 조금 더")
+        expect(S.locator(".field-error")).to_have_count(0)  # typing clears it
+
+        step("the half-written listing is kept as a draft and can be thrown away")
+        S.click('.nav-links a:has-text("전체 매물")')
+        expect(S.locator(".hero")).to_be_visible()  # text-only draft: no leave prompt
+        S.goto(f"{BASE}/#/sell")
+        expect(S.locator('input[name="title"]')).to_have_value("테스트 상품")
+        expect(S.locator(".toast").filter(has_text="작성하던 내용")).to_be_visible()
+        S.locator('.toast-action:has-text("새로 쓰기")').click()
+        expect(S.locator('input[name="title"]')).to_have_value("")
+        expect(S.locator('input[name="price"]')).to_have_value("")
 
         step("seller adds a second listing without photo (keyboard)")
         S.fill('input[name="title"]', f"키크론 Q1 기계식 키보드 e2e{stamp}")
@@ -298,6 +350,13 @@ def run(headed: bool, shots: Path | None) -> None:
         S.click('button:has-text("상품 등록하기")')
         expect(S.locator(".detail-title")).to_contain_text("키크론")
         expect(S.locator(".main-image .img-placeholder")).to_be_visible()
+
+        step("switching to 숨김 asks first; 취소 keeps it on sale")
+        S.select_option("[data-status]", "hidden")
+        expect(S.locator(".dialog")).to_contain_text("상품을 숨길까요?")
+        answer(S, yes=False)
+        expect(S.locator("[data-status]")).to_have_value("on_sale")
+        expect(S.locator(".detail-title")).to_contain_text("키크론")
 
         # ---------------------------------------------------------- search & filters (buyer)
         step("buyer searches from the header")
@@ -325,6 +384,11 @@ def run(headed: bool, shots: Path | None) -> None:
         expect(B.locator("#count")).to_have_text("0")
         B.click(".filter-title [data-reset]")
         expect(B.locator("#count")).to_have_text("2")
+        B.locator('.toast-action:has-text("되돌리기")').last.click()  # undo the reset
+        expect(B.locator("#count")).to_have_text("0")
+        expect(B.locator("#chips button")).to_have_count(1)  # Apple (+ 그래픽카드 tab)
+        B.click(".filter-title [data-reset]")
+        expect(B.locator("#count")).to_have_text("2")
         B.select_option('select[name="sort"]', "price_asc")
         expect(B.locator(".product-card h3").first).to_contain_text("키크론")
 
@@ -344,9 +408,11 @@ def run(headed: bool, shots: Path | None) -> None:
         expect(B.locator(".product-card")).to_have_count(1)
         B.click(".card-heart")
         expect(B.locator(".empty-state")).to_contain_text("찜한 상품이 없어요")
-        B.goto(f"{BASE}/#/product/{product_id}")
-        B.click(".heart-btn")
-        expect(B.locator(".heart-btn")).to_have_class(re.compile("saved"))
+
+        step("찜 해제 can be undone from the toast")
+        B.locator('.toast-action:has-text("되돌리기")').click()
+        expect(B.locator(".product-card")).to_have_count(1)
+        expect(B.locator(".card-heart")).to_have_class(re.compile("saved"))
 
         # ---------------------------------------------------------- realtime chat
         step("seller waits on the chat page (realtime connected)")
@@ -416,6 +482,12 @@ def run(headed: bool, shots: Path | None) -> None:
         step("seller completes the trade -> product sold")
         S.goto(f"{BASE}/#/trades")
         S.locator('.trade-row button:has-text("거래 완료")').click()
+        expect(S.locator(".dialog")).to_contain_text("되돌릴 수 없어요")
+        S.keyboard.press("Escape")  # Esc = no
+        expect(S.locator(".dialog")).to_have_count(0)
+        expect(S.locator(".trade-row .badge").first).to_have_text("예약중")
+        S.locator('.trade-row button:has-text("거래 완료")').click()
+        answer(S)
         expect(S.locator(".trade-row .badge").first).to_have_text("거래 완료")
         B.goto(f"{BASE}/#/trades")
         expect(B.locator(".trade-row .badge").first).to_have_text("거래 완료")
@@ -451,6 +523,7 @@ def run(headed: bool, shots: Path | None) -> None:
         shot(B, "chat-avatar")
         S.goto(f"{BASE}/#/profile")
         S.click("[data-avatar-remove]")
+        answer(S)
         expect(S.locator("#me .avatar-img.empty")).to_be_visible()
         expect(S.locator(".user-button .avatar-img")).to_have_count(1)
         expect(S.locator(".user-button .avatar-img img")).to_have_count(0)
@@ -536,11 +609,13 @@ def run(headed: bool, shots: Path | None) -> None:
         B.fill('[data-withdraw] input[name="password"]', "WrongPass1")
         B.check('[data-withdraw] input[name="confirm"]')
         B.click('[data-withdraw] button[type="submit"]')
+        answer(B)
         expect(B.locator(".toasts")).to_contain_text("비밀번호가 올바르지 않습니다")
         expect(B.locator(".user-button")).to_contain_text(buyer["nick"])  # still logged in
         shot(B, "withdraw")
         B.fill('[data-withdraw] input[name="password"]', buyer["pw"])
         B.click('[data-withdraw] button[type="submit"]')
+        answer(B)
         expect(B.locator(".toasts")).to_contain_text("탈퇴가 완료")
         expect(B.locator(".user-button")).to_contain_text("로그인")
         expect(B).to_have_url(re.compile(rf"{BASE}/#/$"))

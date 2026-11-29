@@ -153,18 +153,115 @@ export const errorState = (err, retryLabel = "다시 시도") =>
 
 // ------------------------------------------------------------------ toast
 let toastBox;
-export function toast(message, kind = "info", ms = 3200) {
+// `action` = {label, onClick}: adds a button (e.g. "되돌리기") to the toast. Clicking it closes the toast.
+// Toasts with an action stay a little longer so there's time to press it.
+export function toast(message, kind = "info", ms = 3200, action = null) {
   if (!toastBox) {
     toastBox = el(`<div class="toasts" aria-live="polite"></div>`);
     document.body.appendChild(toastBox);
   }
   const t = el(`<div class="toast ${kind}">${icon(kind === "error" ? "info" : kind === "success" ? "check" : "info", 16)}<span>${esc(message)}</span></div>`);
-  toastBox.appendChild(t);
-  requestAnimationFrame(() => t.classList.add("show"));
-  setTimeout(() => {
+  let timer;
+  const close = () => {
+    clearTimeout(timer);
     t.classList.remove("show");
     setTimeout(() => t.remove(), 300);
-  }, ms);
+  };
+  if (action) {
+    const b = el(`<button type="button" class="toast-action">${icon("rotate", 13)} ${esc(action.label)}</button>`);
+    b.addEventListener("click", () => {
+      close();
+      action.onClick();
+    });
+    t.appendChild(b);
+    ms = Math.max(ms, 6000);
+  }
+  toastBox.appendChild(t);
+  requestAnimationFrame(() => t.classList.add("show"));
+  timer = setTimeout(close, ms);
+  return close;
+}
+
+// Toast with a "되돌리기" (undo) button.
+export const undoToast = (message, onUndo) => toast(message, "success", 6000, { label: "되돌리기", onClick: onUndo });
+
+// ------------------------------------------------------------------ confirm dialog
+// Styled replacement for window.confirm(). Resolves true only when the confirm button is pressed;
+// Esc, the backdrop and the cancel button all resolve false. Focus starts on "취소" so a stray
+// Enter never runs a destructive action.
+export function confirmDialog({ title, message = "", confirmLabel = "확인", cancelLabel = "취소", danger = false }) {
+  return new Promise((resolve) => {
+    const back = document.activeElement;
+    const d = el(`
+      <div class="dialog-backdrop" role="presentation">
+        <div class="dialog panel" role="alertdialog" aria-modal="true" aria-labelledby="dlg-title" aria-describedby="dlg-msg">
+          <div class="dialog-icon ${danger ? "danger" : ""}">${icon(danger ? "trash" : "info", 20)}</div>
+          <h2 id="dlg-title">${esc(title)}</h2>
+          ${message ? `<p id="dlg-msg" class="muted">${esc(message)}</p>` : ""}
+          <div class="dialog-actions">
+            <button type="button" class="btn btn-secondary" data-no>${esc(cancelLabel)}</button>
+            <button type="button" class="btn ${danger ? "btn-danger" : ""}" data-yes>${esc(confirmLabel)}</button>
+          </div>
+        </div>
+      </div>`);
+    const done = (v) => {
+      document.removeEventListener("keydown", onKey, true);
+      d.remove();
+      back?.focus?.();
+      resolve(v);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        done(false);
+      } else if (e.key === "Tab") {
+        // keep focus inside the dialog
+        const btns = [...d.querySelectorAll("button")];
+        const i = btns.indexOf(document.activeElement);
+        e.preventDefault();
+        btns[(i + (e.shiftKey ? -1 : 1) + btns.length) % btns.length].focus();
+      }
+    };
+    d.addEventListener("click", (e) => {
+      if (e.target.closest("[data-yes]")) done(true);
+      else if (e.target.closest("[data-no]") || e.target === d) done(false);
+    });
+    document.addEventListener("keydown", onKey, true);
+    document.body.appendChild(d);
+    d.querySelector("[data-no]").focus();
+  });
+}
+
+// ------------------------------------------------------------------ caps lock
+// Shows "Caps Lock이 켜져 있어요" under any password field while Caps Lock is on (whole app).
+export function watchCapsLock() {
+  const isPw = (t) => t instanceof HTMLInputElement && /password/.test(t.autocomplete || "");
+  const hintFor = (input) => {
+    const host = input.closest(".pw-wrap") || input;
+    let h = host.nextElementSibling;
+    if (!h?.matches?.("[data-caps]")) {
+      h = el(`<p class="caps-hint" data-caps role="status" hidden>${icon("info", 12)} Caps Lock이 켜져 있어요</p>`);
+      host.after(h);
+    }
+    return h;
+  };
+  const update = (e) => {
+    if (!isPw(e.target) || typeof e.getModifierState !== "function") return;
+    hintFor(e.target).hidden = !e.getModifierState("CapsLock");
+  };
+  document.addEventListener("keydown", update, true);
+  document.addEventListener("keyup", update, true);
+  document.addEventListener(
+    "focusout",
+    (e) => {
+      if (!isPw(e.target)) return;
+      const host = e.target.closest(".pw-wrap") || e.target;
+      const h = host.nextElementSibling;
+      if (h?.matches?.("[data-caps]")) h.hidden = true;
+    },
+    true,
+  );
 }
 
 // Run an async action while disabling a button. Errors become a toast; the call then

@@ -1,6 +1,6 @@
 import * as api from "../api.js";
 import { icon } from "../icons.js";
-import { toast } from "../ui.js";
+import { toast, undoToast } from "../ui.js";
 
 export function goLogin() {
   const here = location.hash.replace(/^#/, "") || "/";
@@ -26,8 +26,19 @@ export function bindHearts(root, onChange) {
         ? await api.del(`/products/${id}/favorite`, { auth: "required" })
         : await api.put(`/products/${id}/favorite`, undefined, { auth: "required" });
       setHeart(root, id, r.favorited, r.favorite_count);
-      toast(r.favorited ? "찜 목록에 담았어요." : "찜을 해제했어요.", "success", 1800);
       onChange?.(id, r);
+      if (r.favorited) toast("찜 목록에 담았어요.", "success", 1800);
+      else
+        undoToast("찜을 해제했어요.", async () => {
+          try {
+            const again = await api.put(`/products/${id}/favorite`, undefined, { auth: "required" });
+            setHeart(root, id, again.favorited, again.favorite_count);
+            onChange?.(id, again);
+            toast("다시 찜 목록에 담았어요.", "success", 1800);
+          } catch (err) {
+            toast(err.message, "error");
+          }
+        });
     } catch (err) {
       setHeart(root, id, wasSaved);
       toast(err.message, "error");

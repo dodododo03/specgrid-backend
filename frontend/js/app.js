@@ -2,7 +2,7 @@
 import * as api from "./api.js";
 import * as rt from "./realtime.js";
 import { icon } from "./icons.js";
-import { avatar, esc, toast, TRADE_STATUS } from "./ui.js";
+import { avatar, confirmDialog, esc, toast, TRADE_STATUS, watchCapsLock } from "./ui.js";
 import { renderHome } from "./views/home.js";
 import { renderProduct } from "./views/product.js";
 import { renderSell } from "./views/sell.js";
@@ -40,13 +40,12 @@ function parseHash() {
   return { path: path || "/", query: Object.fromEntries(new URLSearchParams(qs)) };
 }
 
-const MEMBER_ONLY = new Set(["sell", "trades", "favorites", "profile", "chat"]);
-
 const ROUTES = [
   [/^\/$/, (m, ctx) => renderHome(ctx)],
   [/^\/ranking$/, (m, ctx) => renderRanking(ctx)],
   [/^\/product\/(\d+)$/, (m, ctx) => renderProduct({ ...ctx, id: Number(m[1]) })],
   [/^\/sell$/, (m, ctx) => renderSell(ctx), "sell"],
+  [/^\/product\/(\d+)\/edit$/, (m, ctx) => renderSell({ ...ctx, editId: Number(m[1]) }), "sell"],
   [/^\/trades$/, (m, ctx) => renderTrades(ctx), "trades"],
   [/^\/favorites$/, (m, ctx) => renderFavorites(ctx), "favorites"],
   [/^\/profile$/, (m, ctx) => renderProfile(ctx), "profile"],
@@ -83,7 +82,29 @@ function notFound() {
   return { el };
 }
 
+// A view may return canLeave() -> false while it holds unsaved input (e.g. a half-filled form).
+// Then leaving asks first, and "계속 작성" puts the old address back without re-rendering.
+let lastHash = location.hash;
+let guardOpen = false;
+
 async function route() {
+  if (current?.canLeave && !current.canLeave() && location.hash !== lastHash) {
+    if (guardOpen) return;
+    guardOpen = true;
+    const leave = await confirmDialog({
+      title: "작성 중인 내용이 있어요",
+      message: "이 페이지를 나가면 입력한 내용이 사라져요. 그래도 나갈까요?",
+      confirmLabel: "나가기",
+      cancelLabel: "계속 작성",
+      danger: true,
+    });
+    guardOpen = false;
+    if (!leave) {
+      history.replaceState(null, "", lastHash || "#/"); // no hashchange fired
+      return;
+    }
+  }
+  lastHash = location.hash;
   const { path, query } = parseHash();
   try {
     current?.destroy?.();
@@ -220,6 +241,16 @@ document.addEventListener("keydown", (e) => {
     renderHeader();
   }
 });
+
+// Closing the tab / reloading with unsaved input: let the browser ask too.
+window.addEventListener("beforeunload", (e) => {
+  if (current?.canLeave && !current.canLeave()) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
+
+watchCapsLock();
 
 (async function init() {
   renderHeader();
