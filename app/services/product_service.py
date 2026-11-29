@@ -183,7 +183,9 @@ def _apply_filters(stmt: Select, p: ProductSearchParams) -> Select:
     spec_filters = []
     if p.manufacturer:
         spec_filters.append(or_(*(
-            ProductSpec.manufacturer.contains(term, autoescape=True) for term in search_terms(p.manufacturer)
+            ProductSpec.manufacturer.contains(term, autoescape=True)
+            for name in p.manufacturer
+            for term in search_terms(name)
         )))
     if p.cpu:
         spec_filters.append(ProductSpec.cpu_model.contains(p.cpu, autoescape=True))

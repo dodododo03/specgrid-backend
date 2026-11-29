@@ -158,6 +158,8 @@ def test_default_search_hides_sold(client, catalog):
         ({"manufacturer": "애플"}, {"macbook"}),                    # Korean spelling finds "Apple"
         ({"manufacturer": "엔비디아"}, {"4080"}),
         ({"manufacturer": "nvidia"}, {"4080"}),
+        ({"manufacturer": ["nvidia", "msi"]}, {"4080", "4070"}),    # several makers: any of them
+        ({"manufacturer": ["애플", "MSI"]}, {"4070", "macbook"}),
         ({"min_ram_gb": 32}, {"macbook"}),                         # thinkpad is sold
         ({"min_ram_gb": 32, "include_sold": True}, {"macbook", "thinkpad"}),
         ({"cpu": "intel", "include_sold": True}, {"thinkpad"}),
@@ -198,7 +200,8 @@ def test_popular_sort_uses_view_count(client, catalog):
 
 @pytest.mark.parametrize(
     "params",
-    [{"min_price": 10, "max_price": 5}, {"size": 51}, {"page": 0}, {"sort": "random"}, {"category": "car"}],
+    [{"min_price": 10, "max_price": 5}, {"size": 51}, {"page": 0}, {"sort": "random"}, {"category": "car"},
+     {"manufacturer": ["a", "b", "c", "d", "e", "f"]}],  # at most 5 manufacturers
 )
 def test_search_validation(client, params):
     assert client.get(f"{API}/products", params=params).status_code == 422

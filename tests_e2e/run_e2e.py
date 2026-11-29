@@ -380,13 +380,26 @@ def run(headed: bool, shots: Path | None) -> None:
         expect(B.locator("#count")).to_have_text("1")
         B.click('label.checkbox:has-text("NVIDIA")')
         expect(B.locator("#count")).to_have_text("1")
-        B.click('label.checkbox:has-text("Apple")')
+        B.click('label.checkbox:has-text("Apple")')  # several makers: any of them matches
+        expect(B.locator("#count")).to_have_text("1")
+        expect(B.locator("#chips button")).to_have_count(2)
+        B.click('label.checkbox:has-text("Intel")')
+        expect(B.locator("#count")).to_have_text("1")
+        B.click('label.checkbox:has-text("NVIDIA")')  # un-tick NVIDIA -> no GPU from Apple/Intel
         expect(B.locator("#count")).to_have_text("0")
         B.click(".filter-title [data-reset]")
         expect(B.locator("#count")).to_have_text("2")
         B.locator('.toast-action:has-text("되돌리기")').last.click()  # undo the reset
         expect(B.locator("#count")).to_have_text("0")
-        expect(B.locator("#chips button")).to_have_count(1)  # Apple (+ 그래픽카드 tab)
+        expect(B.locator("#chips button")).to_have_count(2)  # Apple, Intel (+ 그래픽카드 tab)
+
+        step("at most 5 manufacturers: the rest are disabled until one is removed")
+        for maker in ("AMD", "MSI", "ASUS"):
+            B.click(f'label.checkbox:has-text("{maker}")')
+        expect(B.locator("[data-maker-count]")).to_have_text("5 / 5")
+        expect(B.locator('input[name="manufacturer"][value="Dell"]')).to_be_disabled()
+        B.click('label.checkbox:has-text("ASUS")')
+        expect(B.locator('input[name="manufacturer"][value="Dell"]')).to_be_enabled()
         B.click(".filter-title [data-reset]")
         expect(B.locator("#count")).to_have_text("2")
         B.select_option('select[name="sort"]', "price_asc")

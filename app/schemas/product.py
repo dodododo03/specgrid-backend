@@ -196,7 +196,9 @@ class ProductSearchParams(BaseModel):
     condition: list[ProductCondition] | None = Field(default=None, description="여러 개 지정 가능")
     min_price: int | None = Field(default=None, ge=0)
     max_price: int | None = Field(default=None, ge=0)
-    manufacturer: Str(100) | None = Field(default=None, description="제조사 (부분 일치)")
+    manufacturer: list[Str(100)] | None = Field(
+        default=None, max_length=5, description="제조사 (부분 일치, 최대 5개 — 하나라도 맞으면 포함)"
+    )
     cpu: Str(120) | None = Field(default=None, description="CPU 모델 (부분 일치)")
     gpu: Str(120) | None = Field(default=None, description="GPU 모델 (부분 일치)")
     min_cores: int | None = Field(default=None, ge=1)

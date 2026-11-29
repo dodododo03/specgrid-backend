@@ -1,11 +1,12 @@
 import * as api from "../api.js";
 import { icon } from "../icons.js";
 import {
-  CATEGORIES, CONDITIONS, debounce, emptyState, errorState, esc, loading, money, productCard, productImage, undoToast,
+  CATEGORIES, CONDITIONS, debounce, toast, emptyState, errorState, esc, loading, money, productCard, productImage, undoToast,
 } from "../ui.js";
 import { bindHearts } from "./common.js";
 
 const PAGE_SIZE = 12;
+const MAX_MAKERS = 5; // the API accepts at most 5 manufacturers
 // Domestic (Korean) brands first, in Korean; aliases in app/services/manufacturer_aliases.py make
 // "삼성" also match listings typed as "Samsung" etc.
 const MANUFACTURERS = [
@@ -44,7 +45,7 @@ export function renderHome({ query }) {
 
   const state = {
     category: query.category || "",
-    manufacturer: "",
+    manufacturer: [],
     cpu: "",
     min_cores: "",
     min_ram_gb: "",
@@ -100,7 +101,7 @@ export function renderHome({ query }) {
           <div class="filter-title"><h3>${icon("sliders", 16)} 스펙 필터</h3>
             <button type="button" data-reset aria-label="필터 초기화">${icon("rotate", 14)} 초기화</button></div>
           <div class="filter-caption">감이 아니라, 스펙으로 고르세요.</div>
-          <div class="filter-group"><h4>제조사</h4>
+          <div class="filter-group"><h4>제조사 <span data-maker-count>최대 ${MAX_MAKERS}개</span></h4>
             ${MANUFACTURERS.map((b) => `<label class="checkbox"><input type="checkbox" name="manufacturer" value="${b}"><span>${b}</span></label>`).join("")}
           </div>
           <div class="filter-group"><h4>프로세서 <span>CPU</span></h4>
@@ -159,7 +160,7 @@ export function renderHome({ query }) {
     return {
       q: q || undefined,
       category: state.category || undefined,
-      manufacturer: state.manufacturer || undefined,
+      manufacturer: state.manufacturer.length ? state.manufacturer : undefined,
       cpu: state.cpu || undefined,
       gpu: state.gpu || undefined,
       min_cores: state.min_cores || undefined,
@@ -213,7 +214,7 @@ export function renderHome({ query }) {
 
   function renderChips() {
     const chips = [];
-    if (state.manufacturer) chips.push([state.manufacturer, () => (state.manufacturer = "")]);
+    state.manufacturer.forEach((m) => chips.push([m, () => (state.manufacturer = state.manufacturer.filter((x) => x !== m))]));
     if (state.cpu) chips.push([`CPU ${state.cpu}`, () => (state.cpu = "")]);
     if (state.min_cores) chips.push([`${state.min_cores}코어 이상`, () => (state.min_cores = "")]);
     if (state.min_ram_gb) chips.push([`RAM ${state.min_ram_gb}GB 이상`, () => (state.min_ram_gb = "")]);
@@ -236,7 +237,13 @@ export function renderHome({ query }) {
 
   // Reflect `state` back into the filter controls (after reset / chip removal).
   function syncControls() {
-    el.querySelectorAll('input[name="manufacturer"]').forEach((i) => (i.checked = i.value === state.manufacturer));
+    const full = state.manufacturer.length >= MAX_MAKERS;
+    el.querySelectorAll('input[name="manufacturer"]').forEach((i) => {
+      i.checked = state.manufacturer.includes(i.value);
+      i.disabled = full && !i.checked; // 5 picked: the rest are visibly unavailable
+      i.closest("label").classList.toggle("disabled", i.disabled);
+    });
+    $("[data-maker-count]").textContent = state.manufacturer.length ? `${state.manufacturer.length} / ${MAX_MAKERS}` : `최대 ${MAX_MAKERS}개`;
     el.querySelectorAll('input[name="condition"]').forEach((i) => (i.checked = state.condition.includes(i.value)));
     for (const name of ["cpu", "min_cores", "gpu", "min_vram_gb", "min_storage_gb"]) $(`[name="${name}"]`).value = state[name];
     $('[name="max_price"]').value = state.max_price;
@@ -255,7 +262,7 @@ export function renderHome({ query }) {
   function reset() {
     const before = JSON.stringify(state);
     Object.assign(state, {
-      category: "", manufacturer: "", cpu: "", min_cores: "", min_ram_gb: "", gpu: "", min_vram_gb: "",
+      category: "", manufacturer: [], cpu: "", min_cores: "", min_ram_gb: "", gpu: "", min_vram_gb: "",
       min_storage_gb: "", max_price: 0, condition: [], include_sold: false,
     });
     syncControls();
@@ -297,8 +304,12 @@ export function renderHome({ query }) {
   el.addEventListener("change", (e) => {
     const t = e.target;
     if (t.name === "manufacturer") {
-      state.manufacturer = t.checked ? t.value : "";
-      syncControls(); // single choice, like the original design
+      if (t.checked && state.manufacturer.length >= MAX_MAKERS) {
+        t.checked = false; // normally unreachable: the other boxes are disabled at 5
+        return toast(`제조사는 최대 ${MAX_MAKERS}개까지 선택할 수 있어요.`, "error");
+      }
+      state.manufacturer = t.checked ? [...state.manufacturer, t.value] : state.manufacturer.filter((x) => x !== t.value);
+      syncControls();
     } else if (t.name === "condition") {
       state.condition = [...el.querySelectorAll('input[name="condition"]:checked')].map((i) => i.value);
     } else if (t.name === "include_sold") state.include_sold = t.checked;

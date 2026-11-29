@@ -486,3 +486,5 @@ html.modal-open { overflow: hidden; }
 }
 .caps-hint { margin: 2px 0 0; font-size: 11px; color: #ffd27a; display: flex; align-items: center; gap: 4px; }
 .preview .btn.full + .btn.full { margin-top: 8px; }
+.checkbox.disabled { opacity: .4; cursor: not-allowed; }
+.checkbox.disabled input { cursor: not-allowed; }
