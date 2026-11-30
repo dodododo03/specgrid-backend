@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import JSON, BigInteger, ForeignKey, Index, String
+from sqlalchemy import JSON, BigInteger, ForeignKey, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, CreatedAtMixin, enum_column
@@ -40,6 +40,7 @@ class UserActivityLog(CreatedAtMixin, Base):
         BigInteger, ForeignKey("products.id", ondelete="SET NULL"), index=True
     )
     search_keyword: Mapped[str | None] = mapped_column(String(200))
+    result_count: Mapped[int | None] = mapped_column(Integer)  # searches only: how many products matched
     detail: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))  # None -> SQL NULL, not "null"
     ip_address: Mapped[str | None] = mapped_column(String(45))  # fits IPv6
     user_agent: Mapped[str | None] = mapped_column(String(512))

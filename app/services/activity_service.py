@@ -103,7 +103,8 @@ class ActivityRecorder:
         digest = hashlib.sha1(keyword.encode()).hexdigest()[:16]
         if not self._first_time(f"specgrid:seen:search:{digest}:{viewer.key}", SEARCH_DEDUPE_SECONDS):
             return
-        self._insert(ActivityType.SEARCH, viewer, search_keyword=keyword, detail=detail)
+        self._insert(ActivityType.SEARCH, viewer, search_keyword=keyword, detail=detail,
+                     result_count=detail.get("total"))
 
     def record(self, activity: ActivityType, viewer: Viewer, *, product_id: int | None = None,
                detail: dict[str, Any] | None = None) -> None:
@@ -120,13 +121,15 @@ class ActivityRecorder:
             return True
 
     def _insert(self, activity: ActivityType, viewer: Viewer, *, product_id: int | None = None,
-                search_keyword: str | None = None, detail: dict[str, Any] | None = None) -> None:
+                search_keyword: str | None = None, detail: dict[str, Any] | None = None,
+                result_count: int | None = None) -> None:
         try:
             self.db.add(UserActivityLog(
                 user_id=viewer.user_id,
                 activity_type=activity,
                 product_id=product_id,
                 search_keyword=search_keyword,
+                result_count=result_count,
                 detail=detail,
                 ip_address=pseudonymize_ip(viewer.ip),
                 user_agent=viewer.user_agent,

@@ -200,7 +200,8 @@ def test_keyword_with_no_results_is_logged_but_not_ranked(client, db, auth_heade
     search(client, "RTX 4080")
     for who in ("a", "b", "c"):
         search(client, "아무거나ㅋㅋ", who=who)  # matches nothing
-    assert len(logs(db, ActivityType.SEARCH)) == 4  # still kept for "no results" analysis
+    rows = logs(db, ActivityType.SEARCH)
+    assert [r.result_count for r in rows] == [1, 0, 0, 0]  # still kept for "no results" analysis
     assert keywords(client) == [("rtx 4080", 1)]
 
 

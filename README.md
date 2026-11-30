@@ -77,7 +77,7 @@ uvicorn app.main:app --reload
    python -m scripts.check_db_security     # 앱 계정으로 직접 시도해 보고 ✅/❌ 출력
    ```
    앱 계정(`specgrid_app`)은 활동 기록을 **추가(INSERT)만** 할 수 있고, 랭킹에 필요한 5개 컬럼
-   (`id, activity_type, created_at, search_keyword, product_id`)만 읽을 수 있다. 누가(`user_id`), 어디서(`ip_address`),
+   (`id, activity_type, created_at, search_keyword, product_id, result_count`)만 읽을 수 있다. 누가(`user_id`), 어디서(`ip_address`),
    어떤 브라우저로(`user_agent`) 했는지는 읽을 수 없고, 기록을 **수정·삭제할 수도 없다** — 서버가 해킹되거나
    SQL 인젝션이 생겨도 사용자 이력을 빼가거나 흔적을 지울 수 없다. 테스트 DB(`specgrid_test`, `specgrid_e2e`)는 테스트가
    로그를 직접 확인하므로 기존 권한을 유지한다.

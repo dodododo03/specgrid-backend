@@ -6,7 +6,7 @@
 -- Why: specgrid_app (FastAPI) used to have SELECT/INSERT/UPDATE/DELETE on every table, so a bug,
 -- SQL injection or a stolen app password could read who viewed/searched what from which IP, or
 -- quietly edit/erase that history. After this script the app account:
---   * user_activity_logs : INSERT only (append-only) + SELECT on the 5 columns the rankings need.
+--   * user_activity_logs : INSERT only (append-only) + SELECT on the 6 columns the rankings need.
 --                          It can NOT read user_id / session_id / ip_address / user_agent / detail,
 --                          and can NOT UPDATE or DELETE log rows.
 --   * alembic_version    : no access at all.
@@ -24,7 +24,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON specgrid.trades         TO 'specgrid_app
 GRANT SELECT, INSERT, UPDATE, DELETE ON specgrid.favorites      TO 'specgrid_app'@'localhost';
 
 GRANT INSERT ON specgrid.user_activity_logs TO 'specgrid_app'@'localhost';
-GRANT SELECT (id, activity_type, created_at, search_keyword, product_id)
+GRANT SELECT (id, activity_type, created_at, search_keyword, product_id, result_count)
   ON specgrid.user_activity_logs TO 'specgrid_app'@'localhost';
 
 -- Drop the old database-wide grant last, so the app never loses access mid-way.

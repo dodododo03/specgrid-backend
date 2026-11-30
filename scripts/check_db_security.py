@@ -22,7 +22,8 @@ DENIED = {1142, 1143, 1044, 1045}  # table / column / database access denied
 # (description, SQL, should_succeed)
 CHECKS: list[tuple[str, str, bool]] = [
     ("랭킹용 컬럼 조회 (허용되어야 함)",
-     "SELECT id, activity_type, created_at, search_keyword, product_id FROM user_activity_logs LIMIT 1", True),
+     "SELECT id, activity_type, created_at, search_keyword, product_id, result_count FROM user_activity_logs LIMIT 1",
+     True),
     ("활동 기록 추가 (허용되어야 함)",
      "INSERT INTO user_activity_logs (activity_type) VALUES ('view')", True),
     ("상품 조회 (허용되어야 함)", "SELECT id FROM products LIMIT 1", True),
