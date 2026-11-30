@@ -88,9 +88,9 @@ def test_normal_keywords_not_flagged(keyword):
 def test_personal_info_search_is_not_logged_or_ranked(client, db, product):
     search(client, "010-1234-5678")
     search(client, "me@example.com", who="browser-2")
-    search(client, "rtx 4090")
-    assert [r.search_keyword for r in logs(db, ActivityType.SEARCH)] == ["rtx 4090"]
-    assert [k for k, _ in keywords(client, period="day")] == ["rtx 4090"]
+    search(client, "rtx 4080")
+    assert [r.search_keyword for r in logs(db, ActivityType.SEARCH)] == ["rtx 4080"]
+    assert [k for k, _ in keywords(client, period="day")] == ["rtx 4080"]
 
 
 def test_log_insert_does_not_use_returning(db, monkeypatch):
@@ -156,7 +156,14 @@ def test_logging_failure_never_breaks_the_request(client, product, monkeypatch):
 # ------------------------------------------------------------------ keyword ranking
 
 
-def test_keyword_ranking(client):
+def listed(client, auth_headers, *titles):
+    """Keywords only rank when the search found something, so give each keyword a matching product."""
+    for title in titles:
+        create(client, auth_headers, title=title)
+
+
+def test_keyword_ranking(client, auth_headers):
+    listed(client, auth_headers, "RTX 4080", "라이젠", "맥북")
     for who in ("a", "b", "c"):
         search(client, "RTX 4080", who=who)
     for who in ("a", "b"):
@@ -166,7 +173,8 @@ def test_keyword_ranking(client):
     assert keywords(client, limit=1) == [("rtx 4080", 3)]
 
 
-def test_keyword_ranking_respects_period(client, db):
+def test_keyword_ranking_respects_period(client, db, auth_headers):
+    listed(client, auth_headers, "오래된검색", "새검색")
     search(client, "오래된검색")
     db.execute(update(UserActivityLog).values(created_at=datetime.now(UTC).replace(tzinfo=None) - timedelta(days=3)))
     db.commit()
@@ -179,11 +187,21 @@ def test_keyword_ranking_rejects_all_period(client):
     assert client.get(f"{API}/rankings/keywords", params={"period": "all"}).status_code == 400
 
 
-def test_keyword_ranking_is_cached(client):
+def test_keyword_ranking_is_cached(client, auth_headers):
+    listed(client, auth_headers, "캐시")
     search(client, "캐시", who="a")
     assert keywords(client) == [("캐시", 1)]
     search(client, "캐시", who="b")
     assert keywords(client) == [("캐시", 1)]  # served from the 60s cache
+
+
+def test_keyword_with_no_results_is_logged_but_not_ranked(client, db, auth_headers):
+    listed(client, auth_headers, "RTX 4080")
+    search(client, "RTX 4080")
+    for who in ("a", "b", "c"):
+        search(client, "아무거나ㅋㅋ", who=who)  # matches nothing
+    assert len(logs(db, ActivityType.SEARCH)) == 4  # still kept for "no results" analysis
+    assert keywords(client) == [("rtx 4080", 1)]
 
 
 # ------------------------------------------------------------------ product ranking

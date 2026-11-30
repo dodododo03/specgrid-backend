@@ -1,7 +1,7 @@
 """Rankings computed from user_activity_logs with plain SQL aggregation (GROUP BY + COUNT).
 
   인기 검색어:  SELECT search_keyword, COUNT(*) FROM user_activity_logs
-                WHERE activity_type='search' AND created_at >= :since
+                WHERE activity_type='search' AND created_at >= :since AND detail.total != 0
                 GROUP BY search_keyword ORDER BY COUNT(*) DESC LIMIT :n
   많이 본 상품: same idea, GROUP BY product_id over 'view' rows, joined to visible products.
 
@@ -75,6 +75,9 @@ def popular_keywords(db: Session, period: Period, limit: int) -> list[tuple[str,
             UserActivityLog.activity_type == ActivityType.SEARCH,
             UserActivityLog.created_at >= _since(period),
             UserActivityLog.search_keyword.is_not(None),
+            # searches that found nothing (typos, joke queries) stay logged for analysis but never rank;
+            # rows without a recorded total (e.g. seeded demo data) still count
+            func.coalesce(func.json_extract(UserActivityLog.detail, "$.total"), 1) != 0,
         )
         .group_by(UserActivityLog.search_keyword)
         .order_by(count.desc(), UserActivityLog.search_keyword)
