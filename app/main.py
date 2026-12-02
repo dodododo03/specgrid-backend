@@ -82,9 +82,15 @@ class FrontendFiles(StaticFiles):
 
 
 def create_app() -> FastAPI:
+    # Production: no Swagger/ReDoc/OpenAPI — the public site must not advertise every endpoint
+    # (and an "Execute" button) to anyone who clicks around.
+    is_prod = settings.app_env == "production"
     app = FastAPI(
         title=settings.app_name,
         debug=settings.debug,
+        docs_url=None if is_prod else "/docs",
+        redoc_url=None if is_prod else "/redoc",
+        openapi_url=None if is_prod else "/openapi.json",
         swagger_ui_parameters={
             "tryItOutEnabled": True,       # show Execute directly, no "Try it out" click
             "persistAuthorization": True,  # keep the Authorize token across page reloads
