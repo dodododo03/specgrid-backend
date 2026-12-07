@@ -49,7 +49,9 @@ def send(to: str, subject: str, body: str) -> None:
         return
     if settings.smtp_host:
         context = ssl.create_default_context()
-        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=20) as smtp:
+        # Fixed ASCII EHLO name: the default is the machine name, which can be non-ASCII
+        # (e.g. a Korean Windows PC name) and makes smtplib fail before anything is sent.
+        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, local_hostname="specgrid", timeout=20) as smtp:
             smtp.starttls(context=context)
             if settings.smtp_username:
                 smtp.login(settings.smtp_username, settings.smtp_password)
