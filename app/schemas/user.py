@@ -53,6 +53,33 @@ class WithdrawRequest(BaseModel):
     password: str = Field(min_length=1, max_length=128, description="본인 확인용 현재 비밀번호")
 
 
+class FindEmailRequest(BaseModel):
+    nickname: str = Field(min_length=1, max_length=60, description="가입할 때 정한 닉네임")
+
+
+class FindEmailResponse(BaseModel):
+    masked_email: str = Field(description="일부를 가린 로그인 이메일 (예: dk*******@g****.com)")
+
+
+class PasswordResetRequest(BaseModel):
+    email: EmailStr = Field(description="가입한 이메일 (로그인 아이디)")
+
+
+class PasswordResetConfirm(BaseModel):
+    email: EmailStr
+    code: str = Field(pattern=r"^\d{6}$", description="메일로 받은 6자리 인증코드")
+    new_password: Password
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: Password
+
+
+class MessageResponse(BaseModel):
+    message: str
+
+
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=128)

@@ -7,8 +7,8 @@ from app.api.deps import ClientIp, CurrentUser, DbSession, LoginLimiterDep, Toke
 from app.api.v1.endpoints.product_images import StorageDep, read_limited
 from app.schemas.common import Page
 from app.schemas.product import MyProductParams, ProductSummary, product_page
-from app.schemas.user import UserMe, WithdrawRequest
-from app.services import account_service, product_service, profile_service
+from app.schemas.user import PasswordChangeRequest, TokenResponse, UserMe, WithdrawRequest
+from app.services import account_service, password_service, product_service, profile_service
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -46,6 +46,23 @@ def delete_profile_image(user: CurrentUser, db: DbSession, storage: StorageDep):
 def my_products(params: Annotated[MyProductParams, Query()], user: CurrentUser, db: DbSession):
     items, total = product_service.list_my_products(db, user, params)
     return product_page(items, total, params.page, params.size)
+
+
+@router.put(
+    "/me/password",
+    response_model=TokenResponse,
+    summary="비밀번호 변경",
+    description=(
+        "현재 비밀번호를 확인한 뒤 새 비밀번호로 바꿉니다. 다른 기기는 모두 로그아웃되고, 이 기기는 "
+        "응답으로 받은 새 토큰으로 계속 로그인됩니다. 현재 비밀번호가 틀리면 400(wrong_password), "
+        "로그인과 같은 횟수 제한(429)이 적용됩니다."
+    ),
+)
+def change_password(
+    data: PasswordChangeRequest, user: CurrentUser, db: DbSession, store: TokenStoreDep, limiter: LoginLimiterDep,
+    ip: ClientIp,
+):
+    return password_service.change_password(db, store, limiter, user, data.current_password, data.new_password, ip)
 
 
 @router.post(

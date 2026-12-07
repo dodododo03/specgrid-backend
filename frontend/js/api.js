@@ -241,6 +241,13 @@ export async function logout(everywhere = false) {
   clearSession();
 }
 
+/** 비밀번호 변경: the server logs out every other device and hands this one fresh tokens. */
+export async function changePassword(currentPassword, newPassword) {
+  const t = await put("/users/me/password", { current_password: currentPassword, new_password: newPassword },
+    { auth: "required", retry: false });
+  save(t);
+}
+
 /** Drop the local session without calling the server (e.g. after 회원 탈퇴 revoked every token). */
 export function forgetSession() {
   clearSession();

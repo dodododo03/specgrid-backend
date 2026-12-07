@@ -6,7 +6,7 @@ import { avatar, confirmDialog, esc, toast, TRADE_STATUS, watchCapsLock } from "
 import { renderHome } from "./views/home.js";
 import { renderProduct } from "./views/product.js";
 import { renderSell } from "./views/sell.js";
-import { renderLogin, renderSignup } from "./views/auth.js";
+import { renderFindId, renderLogin, renderResetPassword, renderSignup } from "./views/auth.js";
 import { renderPrivacy, renderTerms } from "./views/legal.js";
 import { renderTrades, renderFavorites, renderProfile } from "./views/account.js";
 import { renderChat } from "./views/chat.js";
@@ -52,6 +52,8 @@ const ROUTES = [
   [/^\/chat(?:\/(\d+))?$/, (m, ctx) => renderChat({ ...ctx, roomId: m[1] ? Number(m[1]) : null }), "chat"],
   [/^\/login$/, (m, ctx) => renderLogin(ctx)],
   [/^\/signup$/, (m, ctx) => renderSignup(ctx)],
+  [/^\/find-id$/, (m, ctx) => renderFindId(ctx)],
+  [/^\/reset-password$/, (m, ctx) => renderResetPassword(ctx)],
   [/^\/privacy$/, () => renderPrivacy()],
   [/^\/terms$/, () => renderTerms()],
 ];

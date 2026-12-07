@@ -30,7 +30,7 @@ function passwordInput(name, autocomplete, attrs = "") {
   </div>`;
 }
 
-function bindPasswordToggles(el) {
+function bindPasswordToggles(el, form = el.querySelector("form")) {
   el.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-pw-toggle]");
     if (!btn) return;
@@ -50,7 +50,7 @@ function bindPasswordToggles(el) {
     }
   });
   // Hide any revealed password on submit so it isn't left on screen or saved as plain text.
-  el.querySelector("form").addEventListener(
+  form.addEventListener(
     "submit",
     () => {
       el.querySelectorAll("[data-pw-toggle]").forEach((b) => {
@@ -80,7 +80,8 @@ export function renderLogin({ query }) {
       <div class="field"><label for="f-password">비밀번호</label>${passwordInput("password", "current-password", 'required placeholder="비밀번호"')}</div>
       <p class="form-error" data-error role="alert" hidden></p>
       <button class="btn full" type="submit">로그인 ${icon("arrowRight", 16)}</button>
-    </form>`,
+    </form>
+    <p class="auth-help"><a class="link" href="#/find-id">아이디 찾기</a><span aria-hidden="true">|</span><a class="link" href="#/reset-password">비밀번호 찾기</a></p>`,
     `아직 계정이 없나요? <a class="link" href="#/signup?next=${encodeURIComponent(next)}">회원가입</a>`,
   );
   const form = el.querySelector("form");
@@ -267,5 +268,168 @@ export function renderSignup({ query }) {
     }
   });
   setTimeout(() => form.email.focus());
+  return { el };
+}
+
+// ================================================================== 아이디 찾기
+export function renderFindId() {
+  const el = shell(
+    "아이디 찾기",
+    "FIND YOUR ID",
+    `<p class="muted auth-lead">가입할 때 정한 닉네임을 입력하면, 로그인 아이디(이메일)를 일부 가려서 보여드려요.</p>
+    <form class="form-stack" novalidate>
+      <label class="field"><span>닉네임</span><input name="nickname" autocomplete="nickname" required maxlength="30" placeholder="예: 그래픽카드장인"></label>
+      <p class="form-error" data-error role="alert" hidden></p>
+      <button class="btn full" type="submit">아이디 찾기 ${icon("arrowRight", 16)}</button>
+    </form>
+    <div data-result hidden></div>`,
+    `<a class="link" href="#/login">로그인</a> · <a class="link" href="#/reset-password">비밀번호 찾기</a> · <a class="link" href="#/signup">회원가입</a>`,
+  );
+  const form = el.querySelector("form");
+  const result = el.querySelector("[data-result]");
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const nickname = form.nickname.value.trim();
+    if (!nickname) return setError(el, "닉네임을 입력해 주세요.");
+    const btn = form.querySelector('button[type="submit"]');
+    btn.disabled = true;
+    setError(el, "");
+    result.hidden = true;
+    try {
+      const r = await api.post("/auth/find-email", { nickname }, { auth: "none" });
+      result.innerHTML = `
+        <p class="auth-result"><span class="muted small">${esc(nickname)}님의 아이디(이메일)</span><strong data-masked>${esc(r.masked_email)}</strong></p>
+        <div class="row-actions" style="margin-top:14px">
+          <a class="btn full" href="#/login">로그인하러 가기</a>
+          <a class="btn btn-secondary full" href="#/reset-password">비밀번호 찾기</a>
+        </div>`;
+      result.hidden = false;
+    } catch (err) {
+      setError(el, err.message); // 404: no such nickname, 429: too many tries
+    } finally {
+      if (btn.isConnected) btn.disabled = false;
+    }
+  });
+  setTimeout(() => form.nickname.focus());
+  return { el };
+}
+
+// ================================================================== 비밀번호 찾기
+// Step 1: email -> a 6-digit code is mailed. Step 2: code + new password.
+export function renderResetPassword() {
+  const el = shell(
+    "비밀번호 찾기",
+    "RESET PASSWORD",
+    `<p class="muted auth-lead" data-lead>가입한 이메일을 입력하면 비밀번호를 다시 정할 수 있는 <b>6자리 인증코드</b>를 보내드려요.</p>
+    <form class="form-stack" data-step="email" novalidate>
+      <label class="field"><span>이메일 (아이디)</span><input name="email" type="email" autocomplete="email" required maxlength="255" placeholder="you@example.com"></label>
+      <p class="form-error" data-error role="alert" hidden></p>
+      <button class="btn full" type="submit">인증코드 받기 ${icon("arrowRight", 16)}</button>
+    </form>
+    <form class="form-stack" data-step="code" novalidate hidden>
+      <label class="field"><span>인증코드 <em class="muted">메일로 받은 6자리 숫자</em></span>
+        <input name="code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" required></label>
+      <div class="field"><label for="f-password">새 비밀번호 <em class="muted">8자 이상, 영문+숫자</em></label>${passwordInput("password", "new-password", 'required minlength="8" maxlength="128"')}</div>
+      <div class="field"><label for="f-password2">새 비밀번호 확인</label>${passwordInput("password2", "new-password", "required")}</div>
+      <ul class="pw-rules" data-rules>
+        <li data-rule="len">8자 이상</li><li data-rule="alpha">영문 포함</li><li data-rule="digit">숫자 포함</li><li data-rule="same">확인과 일치</li>
+      </ul>
+      <p class="form-error" data-error-code role="alert" hidden></p>
+      <button class="btn full" type="submit">비밀번호 바꾸기 ${icon("arrowRight", 16)}</button>
+      <p class="muted small" style="text-align:center;margin:0">메일이 안 왔나요? 스팸함을 확인하거나 <button type="button" class="link-button small" data-resend>인증코드 다시 받기</button></p>
+    </form>`,
+    `<a class="link" href="#/login">로그인</a> · <a class="link" href="#/find-id">아이디 찾기</a>`,
+  );
+  const emailForm = el.querySelector('[data-step="email"]');
+  const codeForm = el.querySelector('[data-step="code"]');
+  const lead = el.querySelector("[data-lead]");
+  let email = "";
+
+  const codeError = (msg) => {
+    const box = el.querySelector("[data-error-code]");
+    box.textContent = msg || "";
+    box.hidden = !msg;
+  };
+
+  async function sendCode(btn) {
+    btn.disabled = true;
+    try {
+      await api.post("/auth/password-reset/request", { email }, { auth: "none" });
+    } finally {
+      if (btn.isConnected) btn.disabled = false;
+    }
+  }
+
+  emailForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    email = emailForm.email.value.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setError(el, "올바른 이메일을 입력해 주세요.");
+    setError(el, "");
+    try {
+      await sendCode(emailForm.querySelector('button[type="submit"]'));
+      // Same text whether or not the address is registered (the server doesn't tell us either).
+      lead.innerHTML = `<b>${esc(email)}</b>이(가) 가입된 이메일이라면 인증코드를 보냈어요. 메일함(스팸함 포함)을 확인해 주세요. 코드는 10분 동안 쓸 수 있어요.`;
+      emailForm.hidden = true;
+      codeForm.hidden = false;
+      codeForm.code.focus();
+    } catch (err) {
+      setError(el, err.message); // 429: cooldown / too many requests, 503: mail not available
+    }
+  });
+
+  function rules() {
+    const pw = codeForm.password.value;
+    const r = {
+      len: pw.length >= 8,
+      alpha: /[A-Za-z]/.test(pw),
+      digit: /\d/.test(pw),
+      same: pw.length > 0 && pw === codeForm.password2.value,
+    };
+    for (const [k, ok] of Object.entries(r)) el.querySelector(`[data-rule="${k}"]`).classList.toggle("ok", ok);
+    return r;
+  }
+  codeForm.addEventListener("input", (e) => {
+    if (e.target === codeForm.code) codeForm.code.value = codeForm.code.value.replace(/\D/g, "").slice(0, 6);
+    rules();
+  });
+  bindPasswordToggles(codeForm, codeForm);
+
+  el.querySelector("[data-resend]").addEventListener("click", async (e) => {
+    codeError("");
+    try {
+      await sendCode(e.currentTarget);
+      toast("인증코드를 다시 보냈어요. 이전 코드는 더 이상 쓸 수 없어요.", "success");
+      codeForm.code.value = "";
+      codeForm.code.focus();
+    } catch (err) {
+      codeError(err.message);
+    }
+  });
+
+  codeForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = codeForm.code.value.trim();
+    const r = rules();
+    let problem = "";
+    if (!/^\d{6}$/.test(code)) problem = "메일로 받은 6자리 인증코드를 입력해 주세요.";
+    else if (!r.len || !r.alpha || !r.digit) problem = "비밀번호는 8자 이상, 영문과 숫자를 모두 포함해야 해요.";
+    else if (!r.same) problem = "비밀번호 확인이 일치하지 않아요.";
+    if (problem) return codeError(problem);
+    const btn = codeForm.querySelector('button[type="submit"]');
+    btn.disabled = true;
+    codeError("");
+    try {
+      await api.post("/auth/password-reset/confirm", { email, code, new_password: codeForm.password.value }, { auth: "none" });
+      if (api.isLoggedIn()) api.forgetSession(); // every session was revoked by the reset
+      toast("비밀번호를 바꿨어요. 새 비밀번호로 로그인해 주세요.", "success", 5000);
+      navigate("/login");
+    } catch (err) {
+      codeError(err.message); // wrong / expired code (with tries left), or password rule
+      if (/다시 받아/.test(err.message)) codeForm.code.value = "";
+    } finally {
+      if (btn.isConnected) btn.disabled = false;
+    }
+  });
+  setTimeout(() => emailForm.email.focus());
   return { el };
 }

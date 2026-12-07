@@ -177,6 +177,19 @@ export function renderProfile() {
         <select data-filter aria-label="상태 필터"><option value="">전체</option>${Object.entries(PRODUCT_STATUS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
       <div id="mine">${loading()}</div>
     </section>
+    <section class="panel password-change">
+      <p class="eyebrow">SECURITY</p><h2>비밀번호 변경</h2>
+      <form class="withdraw-form" data-password novalidate>
+        <label class="field"><span>현재 비밀번호</span>
+          <input name="current" type="password" autocomplete="current-password" required maxlength="128"></label>
+        <label class="field"><span>새 비밀번호 <em class="muted">8자 이상, 영문+숫자</em></span>
+          <input name="next" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></label>
+        <label class="field"><span>새 비밀번호 확인</span>
+          <input name="next2" type="password" autocomplete="new-password" required maxlength="128"></label>
+        <button class="btn" type="submit">비밀번호 변경</button>
+      </form>
+      <p class="muted small">바꾸면 이 기기를 뺀 다른 모든 기기에서 로그아웃돼요.</p>
+    </section>
     <section class="panel danger-zone">
       <details data-withdraw-box>
         <summary><span><p class="eyebrow">DANGER ZONE</p><h2>회원 탈퇴</h2></span><span class="muted small toggle-label" aria-hidden="true"></span></summary>
@@ -296,6 +309,23 @@ export function renderProfile() {
       loadMine();
     }
   });
+  el.querySelector("[data-password]").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const [current, next, next2] = [form.current.value, form.next.value, form.next2.value];
+    let problem = "";
+    if (!current) problem = "현재 비밀번호를 입력해 주세요.";
+    else if (next.length < 8 || !/[A-Za-z]/.test(next) || !/\d/.test(next)) problem = "새 비밀번호는 8자 이상, 영문과 숫자를 모두 포함해야 해요.";
+    else if (next !== next2) problem = "새 비밀번호 확인이 일치하지 않아요.";
+    else if (next === current) problem = "새 비밀번호가 지금 비밀번호와 같아요.";
+    if (problem) return toast(problem, "error");
+    const btn = form.querySelector('button[type="submit"]');
+    const ok = await busy(btn, () => api.changePassword(current, next), "변경 중");
+    if (!ok) return form.current.select();
+    form.reset();
+    toast("비밀번호를 바꿨어요. 다른 기기는 모두 로그아웃됐어요.", "success", 5000);
+  });
+
   el.querySelector("[data-withdraw]").addEventListener("submit", async (e) => {
     e.preventDefault();
     const form = e.target;

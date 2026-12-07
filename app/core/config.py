@@ -59,6 +59,26 @@ class Settings(BaseSettings):
     # Signup "중복 확인" reveals whether an email is registered, so cap it per IP to stop harvesting.
     availability_checks_per_ip: int = 60
     availability_window_minutes: int = 10
+    # 아이디 찾기 (nickname -> masked email) also reveals a little, so it gets its own per-IP cap.
+    find_email_per_ip: int = 10
+    find_email_window_minutes: int = 10
+
+    # 비밀번호 찾기: a 6-digit code is mailed; it lives in Redis only for this long and dies after
+    # a few wrong guesses (6 digits x 5 tries = 1 in 200,000 per code).
+    password_reset_code_minutes: int = 10
+    password_reset_max_attempts: int = 5
+    password_reset_resend_seconds: int = 60   # per email: no new code within this many seconds
+    password_reset_requests_per_ip: int = 10  # per hour
+
+    # Outgoing mail (password reset codes). Gmail: smtp.gmail.com:587, SMTP_USERNAME = the Gmail
+    # address, SMTP_PASSWORD = a 16-character Google "앱 비밀번호" (not the account password).
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    mail_from_name: str = "SpecGrid"
+    # Dev/e2e only: write each mail as a .eml file into this folder instead of sending it.
+    mail_outbox_dir: str = ""
 
     def _url(self, username: str, password: str) -> URL:
         # URL.create escapes special characters in the password safely.

@@ -70,7 +70,9 @@ def start_server(media_root: str) -> subprocess.Popen:
            "MEDIA_BASE_URL": f"{BASE}/media", "APP_ENV": "local",
            # No Kakao key: localhost:8001 isn't a registered Kakao domain anyway, and the fallback
            # (no map, but a working directions link) is what must never break.
-           "KAKAO_JS_KEY": "", "PYTHONUNBUFFERED": "1"}
+           "KAKAO_JS_KEY": "", "PYTHONUNBUFFERED": "1",
+           # Mails (password reset codes) are written here as .eml files instead of being sent.
+           "MAIL_OUTBOX_DIR": str(Path(media_root) / "outbox"), "SMTP_HOST": ""}
     log = open(Path(media_root) / "server.log", "w", encoding="utf-8")
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(PORT)],
@@ -85,6 +87,22 @@ def start_server(media_root: str) -> subprocess.Popen:
             time.sleep(0.5)
     proc.terminate()
     raise SystemExit("e2e server did not start; see server.log")
+
+
+def latest_code(media_root: str, to: str, timeout: float = 10) -> str:
+    """The 6-digit code from the newest mail sent to `to` (mails are sent in a background task)."""
+    from email import policy
+    from email.parser import BytesParser
+
+    outbox = Path(media_root) / "outbox"
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        for f in sorted(outbox.glob("*.eml"), reverse=True) if outbox.exists() else []:
+            msg = BytesParser(policy=policy.default).parsebytes(f.read_bytes())
+            if msg["To"] == to:
+                return re.search(r"인증코드: (\d{6})", msg.get_content()).group(1)
+        time.sleep(0.2)
+    raise AssertionError(f"no reset mail to {to}")
 
 
 def make_png() -> bytes:
@@ -128,7 +146,7 @@ def step(title):
     print(f"  [{STEP:02d}] {title}", flush=True)
 
 
-def run(headed: bool, shots: Path | None) -> None:
+def run(headed: bool, shots: Path | None, media_root: str) -> None:
     from playwright.sync_api import expect, sync_playwright
 
     expect.set_options(timeout=10_000)
@@ -615,6 +633,72 @@ def run(headed: bool, shots: Path | None) -> None:
         assert M.evaluate("document.documentElement.scrollWidth") <= 392
         shot(M, "mobile-chat")
 
+        # ---------------------------------------------------------- 아이디/비밀번호 찾기, 비밀번호 변경
+        step("아이디 찾기: nickname shows the masked login email; unknown nickname gets a message")
+        A = browser.new_context(viewport={"width": 1366, "height": 900}, locale="ko-KR").new_page()
+        watches.append(Watch("anonymous", A))
+        A.goto(f"{BASE}/#/login")
+        A.click('.auth-help a:has-text("아이디 찾기")')
+        A.fill('input[name="nickname"]', "아무도없는닉네임")
+        A.click('button:has-text("아이디 찾기")')
+        expect(A.locator("[data-error]")).to_contain_text("가입된 계정이 없습니다")
+        A.fill('input[name="nickname"]', buyer["nick"])
+        A.click('button:has-text("아이디 찾기")')
+        local, domain = buyer["email"].split("@")
+        expect(A.locator("[data-masked]")).to_have_text(f"{local[:2]}{'*' * (len(local) - 2)}@e**.kr")
+        shot(A, "find-id")
+
+        step("비밀번호 찾기: code by mail; wrong code counts down; new password works and old sessions end")
+        A.click('[data-result] a:has-text("비밀번호 찾기")')
+        A.fill('[data-step="email"] input[name="email"]', buyer["email"])
+        A.click('button:has-text("인증코드 받기")')
+        expect(A.locator('[data-step="code"]')).to_be_visible()
+        expect(A.locator("[data-lead]")).to_contain_text("가입된 이메일이라면 인증코드를 보냈어요")
+        code = latest_code(media_root, buyer["email"])
+        new_pw = "Reset2pass"
+        A.fill('input[name="code"]', "000000" if code != "000000" else "111111")
+        A.fill('input[name="password"]', new_pw)
+        A.fill('input[name="password2"]', new_pw)
+        A.click('button:has-text("비밀번호 바꾸기")')
+        expect(A.locator("[data-error-code]")).to_contain_text("남은 시도 4회")
+        A.click("[data-resend]")
+        expect(A.locator("[data-error-code]")).to_contain_text("초 후에 다시")  # 60 s cooldown
+        A.fill('input[name="code"]', code)
+        A.click('button:has-text("비밀번호 바꾸기")')
+        expect(A.locator(".toasts")).to_contain_text("새 비밀번호로 로그인")
+        expect(A).to_have_url(re.compile(rf"{BASE}/#/login$"))
+        shot(A, "reset-done")
+        B.goto(f"{BASE}/#/trades")  # the buyer's open session was revoked by the reset
+        expect(B.locator(".empty-state, .error-state, [role=alert]").first).to_contain_text("다시 로그인")
+        expect(B.locator(".user-button")).to_contain_text("로그인")
+        B.goto(f"{BASE}/#/login?next=%2Fprofile")
+        B.fill('input[name="email"]', buyer["email"])
+        B.fill('input[name="password"]', buyer["pw"])
+        B.click('button[type="submit"]')
+        expect(B.locator("[data-error]")).to_be_visible()  # old password no longer works
+        B.fill('input[name="password"]', new_pw)
+        B.click('button[type="submit"]')
+        expect(B.locator("#me")).to_contain_text(buyer["email"])
+        buyer["pw"] = new_pw
+
+        step("비밀번호 변경 on the profile: wrong current refused; success keeps this device logged in")
+        B.fill('[data-password] input[name="current"]', "WrongPass1")
+        B.fill('[data-password] input[name="next"]', "Change3pass")
+        B.fill('[data-password] input[name="next2"]', "Change3pass")
+        B.click('[data-password] button[type="submit"]')
+        expect(B.locator(".toasts")).to_contain_text("비밀번호가 올바르지 않습니다")
+        B.fill('[data-password] input[name="current"]', buyer["pw"])
+        B.click('[data-password] button[type="submit"]')
+        expect(B.locator(".toasts")).to_contain_text("비밀번호를 바꿨어요")
+        buyer["pw"] = "Change3pass"
+        B.reload()
+        expect(B.locator("#me")).to_contain_text(buyer["email"])  # still logged in with the new tokens
+        A.goto(f"{BASE}/#/login")
+        A.fill('input[name="email"]', buyer["email"])
+        A.fill('input[name="password"]', buyer["pw"])
+        A.click('button[type="submit"]')
+        expect(A.locator(".user-button")).to_contain_text(buyer["nick"])
+
         # ---------------------------------------------------------- 회원 탈퇴
         step("buyer withdraws: wrong password refused; then logged out and shown as 탈퇴회원 to the seller")
         B.goto(f"{BASE}/#/profile")
@@ -664,7 +748,7 @@ def main() -> None:
     print(f"e2e server on {BASE} (db={E2E_DB}, redis db 14, media={media})")
     ok = False
     try:
-        run(args.headed, args.shots)
+        run(args.headed, args.shots, media)
         ok = True
     finally:
         server.terminate()

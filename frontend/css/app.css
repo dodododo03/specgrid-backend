@@ -203,6 +203,15 @@ a.user-button { text-decoration: none; }
 .auth-brand { margin-bottom: 28px; padding-top: 6px; }
 .auth-brand .brand-mark { grid-template-columns: repeat(2, 14px); grid-template-rows: repeat(2, 14px); gap: 4px; }
 .auth-foot { margin: 22px 0 0; font-size: 12px; text-align: center; }
+.auth-help { display: flex; justify-content: center; gap: 10px; margin: 14px 0 0; font-size: 12px; }
+.auth-help span { color: #4a5a50; }
+.auth-lead { font-size: 13px; line-height: 1.7; margin: -12px 0 20px; }
+[data-result] { margin-top: 16px; }
+.auth-result { border: 1px solid #366647; background: #1c2e22; border-radius: 6px; padding: 14px 16px; margin: 0; text-align: center; }
+.auth-result strong { display: block; font-size: 18px; color: #39ff88; margin-top: 6px; letter-spacing: 0.3px; word-break: break-all; }
+.code-input { letter-spacing: 6px; font-size: 18px; text-align: center; }
+.password-change { margin-top: 18px; }
+.password-change h2 { margin: 4px 0 14px; font-size: 17px; }
 .pw-rules { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 0; padding: 0; }
 .pw-rules li { font-size: 10px; padding: 3px 8px; border-radius: 3px; border: 1px solid #36453b; color: #7d9082; }
 .pw-rules li::before { content: "○ "; }
